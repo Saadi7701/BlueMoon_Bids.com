@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { readDb, writeDb, generateId } from '@/lib/db';
+import { readDb, createArticle } from '@/lib/db';
 
 export async function GET() {
     const db = await readDb();
@@ -19,23 +19,18 @@ export async function GET() {
 export async function POST(request: Request) {
     try {
         const { title, description, basePrice, image } = await request.json();
-        const db = await readDb();
 
         // In a real app, verify admin session here.
 
-        const newArticle = {
-            id: await generateId(),
+        const newArticle = await createArticle({
             title,
             description,
             basePrice: Number(basePrice),
             image
-        };
-
-        db.articles.push(newArticle);
-        await writeDb(db);
+        });
 
         return NextResponse.json(newArticle);
-    } catch (error) {
-        return NextResponse.json({ error: `Internal Server Error: ${error}` }, { status: 500 });
+    } catch (error: any) {
+        return NextResponse.json({ error: `Internal Server Error: ${error.message || error}` }, { status: 500 });
     }
 }

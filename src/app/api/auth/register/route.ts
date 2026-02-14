@@ -1,10 +1,5 @@
 import { NextResponse } from 'next/server';
-import path from 'path'; // Imported but unused in this snippet, will remove if not needed.
-import fs from 'fs/promises';
-
-// Mock DB location - we should import from lib/db but for simplicity in this snippet I'll inline usage
-// Actually, let's reuse lib/db properly.
-import { readDb, writeDb, generateId } from '@/lib/db';
+import { readDb, createUser } from '@/lib/db';
 
 export async function POST(request: Request) {
     try {
@@ -15,20 +10,17 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'User already exists' }, { status: 400 });
         }
 
-        const newUser = {
-            id: await generateId(),
+        const newUser = await createUser({
             name,
             email,
             password, // In production, hash this!
             isAdmin: false
-        };
+        });
 
-        db.users.push(newUser);
-        await writeDb(db);
-
+        // Supabase returns the created object, but we want to strip the password before returning to client.
         const { password: _, ...userWithoutPass } = newUser;
         return NextResponse.json(userWithoutPass);
-    } catch (error) {
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    } catch (error: any) {
+        return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
     }
 }

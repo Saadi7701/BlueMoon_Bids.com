@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
-import { readDb, writeDb, generateId } from '@/lib/db';
+import { readDb, createBid } from '@/lib/db';
 
 export async function POST(request: Request) {
     try {
         const { userId, articleId, amount } = await request.json();
+
+        // We still need to read logic for validation.
+        // In a better architecture, we'd have `getArticle(id)` and `getHighestBid(id)` functions.
+        // For now, using readDb() is acceptable as we migrated it to fetch from Supabase.
         const db = await readDb();
 
         if (!userId || !articleId || !amount) {
@@ -24,20 +28,15 @@ export async function POST(request: Request) {
             return NextResponse.json({ error: 'Bid must be higher than current price' }, { status: 400 });
         }
 
-        const newBid = {
-            id: await generateId(),
+        const newBid = await createBid({
             userId,
             articleId,
-            amount,
-            timestamp: new Date().toISOString()
-        };
-
-        db.bids.push(newBid);
-        await writeDb(db);
+            amount: Number(amount)
+        });
 
         return NextResponse.json(newBid);
-    } catch (error) {
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    } catch (error: any) {
+        return NextResponse.json({ error: error.message || 'Internal Server Error' }, { status: 500 });
     }
 }
 

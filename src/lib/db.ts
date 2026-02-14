@@ -1,5 +1,9 @@
-import fs from 'fs/promises';
-import path from 'path';
+import { createClient } from '@supabase/supabase-js';
+
+// Initialize Supabase Client
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const supabase = createClient(supabaseUrl, supabaseKey);
 
 export interface User {
   id: string;
@@ -32,50 +36,70 @@ export interface Database {
   bids: Bid[];
 }
 
-const DB_FILE = path.join(process.cwd(), 'db.json');
-
-const INITIAL_DB: Database = {
-  users: [
-    { id: '1', name: 'Admin', email: 'admin@biding.com', password: 'admin', isAdmin: true },
-    { id: '2', name: 'User1', email: 'user@biding.com', password: 'user' }
-  ],
-  articles: [
-    {
-      id: '1',
-      title: 'Neon Cyber Jacket',
-      description: 'Futuristic glowing jacket with LED strips.',
-      basePrice: 150,
-      image: '/images/jacket.jpg'
-    },
-    {
-      id: '2',
-      title: 'Holographic High-Tops',
-      description: 'Limited edition sneakers with holographic finish.',
-      basePrice: 200,
-      image: '/images/sneakers.jpg'
-    }
-  ],
-  bids: []
-};
-
-async function ensureDb() {
-  try {
-    await fs.access(DB_FILE);
-  } catch {
-    await fs.writeFile(DB_FILE, JSON.stringify(INITIAL_DB, null, 2));
-  }
-}
-
+// Helper to fetch entire DB snapshot (simulating old readDb behavior)
+// In a real app, you would fetch only what you need.
 export async function readDb(): Promise<Database> {
-  await ensureDb();
-  const data = await fs.readFile(DB_FILE, 'utf-8');
-  return JSON.parse(data) as Database;
+  const [usersRes, articlesRes, bidsRes] = await Promise.all([
+    supabase.from('users').select('*'),
+    supabase.from('articles').select('*'),
+    supabase.from('bids').select('*')
+  ]);
+
+  if (usersRes.error) console.error('Error fetching users:', usersRes.error);
+  if (articlesRes.error) console.error('Error fetching articles:', articlesRes.error);
+  if (bidsRes.error) console.error('Error fetching bids:', bidsRes.error);
+
+  return {
+    users: (usersRes.data || []) as User[],
+    articles: (articlesRes.data || []) as Article[],
+    bids: (bidsRes.data || []) as Bid[]
+  };
 }
 
+// Deprecated: No longer writes to file. Use specific create functions.
 export async function writeDb(data: Database): Promise<void> {
-  await fs.writeFile(DB_FILE, JSON.stringify(data, null, 2));
+  console.warn('writeDb is deprecated. Use create* functions instead.');
 }
 
 export async function generateId(): Promise<string> {
-  return Math.random().toString(36).substr(2, 9);
+  // Supabase generates IDs automatically (UUID), but keeping for compatibility if needed elsewhere
+  return crypto.randomUUID();
+}
+
+// --- New Helper Functions for specific operations ---
+
+export async function createUser(user: Omit<User, 'id'>) {
+  const { data, error } = await supabase
+    .from('users')
+    .insert([user])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function createArticle(article: Omit<Article, 'id'>) {
+  const { data, error } = await supabase
+    .from('articles')
+    .insert([article])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function createBid(bid: Omit<Bid, 'id' | 'timestamp'>) {
+  const { data, error } = await supabase
+    .from('bids')
+    .insert([{
+      ...bid,
+      timestamp: new Date().toISOString()
+    }])
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
 }
